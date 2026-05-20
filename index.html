@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tool Dependency Graph — Composio</title>
+  
+  <!-- Cytoscape.js for high-performance network graphing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-primary: #08090c;
+      --bg-secondary: #0f111a;
+      --bg-card: #151824;
+      --bg-card-hover: #1c2030;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-bright: rgba(255, 255, 255, 0.16);
+
+      --gs-color: #3b82f6;
+      --gs-glow: rgba(59, 130, 246, 0.25);
+      --gs-dim: rgba(59, 130, 246, 0.12);
+
+      --gh-color: #8b5cf6;
+      --gh-glow: rgba(139, 92, 246, 0.25);
+      --gh-dim: rgba(139, 92, 246, 0.12);
+
+      --text-primary: #f3f4f6;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+
+      --accent-green: #10b981;
+      --accent-orange: #f59e0b;
+      --accent-red: #ef4444;
+
+      --sidebar-w: 320px;
+      --panel-w: 380px;
+      --header-h: 70px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    #header {
+      height: var(--header-h);
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      gap: 20px;
+      z-index: 100;
+      flex-shrink: 0;
+      backdrop-filter: blur(16px);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.5px;
+    }
+
+    .logo-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--gs-color), var(--gh-color));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 15px rgba(139, 92, 246, 0.3);
+    }
+
+    .logo-text span {
+      color: var(--text-muted);
+      font-weight: 400;
+      font-size: 14px;
+    }
+
+    #search-wrap {
+      flex: 1;
+      max-width: 480px;
+      position: relative;
+    }
+
+    #search-input {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 16px 10px 44px;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    #search-input:focus {
+      border-color: var(--gs-color);
+      box-shadow: 0 0 0 3px var(--gs-dim);
+    }
+
+    #search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 16px;
+      pointer-events: none;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+      border-color: var(--border-bright);
+    }
+
+    .btn.active {
+      background: var(--gs-dim);
+      color: var(--gs-color);
+      border-color: var(--gs-color);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid;
+      transition: all 0.15s;
+    }
+
+    .chip-gs {
+      background: var(--gs-dim);
+      color: var(--gs-color);
+      border-color: rgba(59, 130, 246, 0.3);
+    }
+    .chip-gs.inactive { background: transparent; color: var(--text-muted); border-color: var(--border); }
+
+    .chip-gh {
+      background: var(--gh-dim);
+      color: var(--gh-color);
+      border-color: rgba(139, 92, 246, 0.3);
+    }
+    .chip-gh.inactive { background: transparent; color: var(--text-muted); border-color: var(--border); }
+
+    .chip-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    /* ── Main Layout ────────────────────────────────────────── */
+    #main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ── Left Sidebar ────────────────────────────────────────── */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    #sidebar-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    #sidebar-header h3 {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .stat-label { font-size: 13px; color: var(--text-secondary); }
+    .stat-val { font-size: 13px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: var(--text-primary); }
+    .stat-val.gs { color: var(--gs-color); }
+    .stat-val.gh { color: var(--gh-color); }
+
+    #toolbar {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tb-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .filter-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    #node-list-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 0;
+    }
+
+    .node-item {
+      padding: 10px 20px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: all 0.12s;
+    }
+
+    .node-item:hover { background: var(--bg-card); }
+    .node-item.selected { background: var(--bg-card); }
+    .node-item.selected.gs { border-left-color: var(--gs-color); }
+    .node-item.selected.gh { border-left-color: var(--gh-color); }
+
+    .node-item-name {
+      font-size: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .node-item-name.gs { color: var(--gs-color); }
+    .node-item-name.gh { color: var(--gh-color); }
+
+    .node-item-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 4px;
+    }
+
+    /* ── Canvas ──────────────────────────────────────────────── */
+    #canvas-wrap {
+      flex: 1;
+      position: relative;
+      background: var(--bg-primary);
+    }
+
+    #cy {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      left: 0;
+      top: 0;
+    }
+
+    /* ── Detail Panel ────────────────────────────────────────── */
+    #detail-panel {
+      width: var(--panel-w);
+      background: var(--bg-secondary);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow: hidden;
+      transition: all 0.2s ease;
+    }
+
+    #detail-panel.hidden {
+      width: 0;
+      border-left: none;
+    }
+
+    #detail-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    #detail-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 600;
+      word-break: break-all;
+      line-height: 1.5;
+    }
+    #detail-name.gs { color: var(--gs-color); }
+    #detail-name.gh { color: var(--gh-color); }
+
+    #close-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 24px;
+      line-height: 1;
+      padding: 2px 8px;
+    }
+    #close-btn:hover { color: var(--text-primary); }
+
+    #detail-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    #detail-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .detail-section h4 {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .dep-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .dep-card:hover {
+      border-color: var(--border-bright);
+      background: var(--bg-card-hover);
+    }
+
+    .dep-card-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      word-break: break-all;
+    }
+    .dep-card-name.gs { color: var(--gs-color); }
+    .dep-card-name.gh { color: var(--gh-color); }
+
+    .dep-card-param {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .dep-card-param code {
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--accent-green);
+    }
+
+    .dep-card-reason {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    .confidence-badge {
+      display: inline-flex;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-top: 8px;
+    }
+    .conf-high { background: rgba(16, 185, 129, 0.12); color: var(--accent-green); }
+    .conf-medium { background: rgba(245, 158, 11, 0.12); color: var(--accent-orange); }
+    .conf-low { background: rgba(239, 68, 68, 0.12); color: var(--accent-red); }
+
+    /* ── Controls ────────────────────────────────────────────── */
+    #controls {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      display: flex;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .ctrl-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: rgba(21, 24, 36, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+      backdrop-filter: blur(8px);
+    }
+
+    .ctrl-btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+      border-color: var(--border-bright);
+    }
+
+    /* ── Loading Overlay ─────────────────────────────────────── */
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: var(--bg-primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      gap: 20px;
+    }
+
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .loader-icon {
+      font-size: 40px;
+      animation: spin 2s linear infinite;
+    }
+
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    .loader-text {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    /* ── Custom Scrollbar ────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="loader-icon">🕸️</div>
+  <div class="loader-text">Initializing High-Performance Dependency Graph...</div>
+</div>
+
+<!-- Header -->
+<header id="header">
+  <div class="logo">
+    <div class="logo-icon">🔗</div>
+    <div class="logo-text">Dep Graph <span>/ Composio</span></div>
+  </div>
+
+  <div id="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input id="search-input" type="text" placeholder="Search tool name, parameters, or descriptions..." />
+  </div>
+
+  <div class="header-actions">
+    <div id="chip-gs" class="chip chip-gs" onclick="toggleToolkit('gs')">
+      <span class="chip-dot"></span>
+      Google Super <span id="gs-count">—</span>
+    </div>
+    <div id="chip-gh" class="chip chip-gh" onclick="toggleToolkit('gh')">
+      <span class="chip-dot"></span>
+      GitHub <span id="gh-count">—</span>
+    </div>
+    <button class="btn" id="btn-deps-only" onclick="toggleDepsOnly()">Deps Only</button>
+  </div>
+</header>
+
+<!-- Main Area -->
+<div id="main">
+  <!-- Left Sidebar -->
+  <aside id="sidebar">
+    <div id="sidebar-header">
+      <h3>Graph Metrics</h3>
+      <div class="stat-row"><span class="stat-label">Total Tools</span><span class="stat-val" id="stat-total-nodes">—</span></div>
+      <div class="stat-row"><span class="stat-label">Dependencies</span><span class="stat-val" id="stat-total-edges">—</span></div>
+      <div class="stat-row"><span class="stat-label">Google Super</span><span class="stat-val gs" id="stat-gs">—</span></div>
+      <div class="stat-row"><span class="stat-label">GitHub</span><span class="stat-val gh" id="stat-gh">—</span></div>
+    </div>
+
+    <div id="toolbar">
+      <div class="tb-label">Layout Mode</div>
+      <div class="filter-group">
+        <button class="btn active" id="btn-concentric" onclick="changeLayout('concentric')">Concentric</button>
+        <button class="btn" id="btn-breadthfirst" onclick="changeLayout('breadthfirst')">Tree</button>
+        <button class="btn" id="btn-grid" onclick="changeLayout('grid')">Grid</button>
+      </div>
+    </div>
+
+    <div id="node-list-wrap">
+      <div id="node-list"></div>
+    </div>
+  </aside>
+
+  <!-- Graph Canvas -->
+  <div id="canvas-wrap">
+    <div id="cy"></div>
+
+    <!-- Controls -->
+    <div id="controls">
+      <button class="ctrl-btn" onclick="cyZoomIn()" title="Zoom In">+</button>
+      <button class="ctrl-btn" onclick="cyZoomOut()" title="Zoom Out">−</button>
+      <button class="ctrl-btn" onclick="cyFit()" title="Fit Screen">⊡</button>
+    </div>
+  </div>
+
+  <!-- Detail Panel -->
+  <aside id="detail-panel" class="hidden">
+    <div id="detail-header">
+      <div>
+        <div id="detail-name"></div>
+        <div id="detail-display" style="font-size:12px;color:var(--text-secondary);margin-top:4px;"></div>
+      </div>
+      <button id="close-btn" onclick="closeDetails()">×</button>
+    </div>
+    <div id="detail-body">
+      <p id="detail-desc"></p>
+      
+      <div class="detail-section" id="detail-prereqs-section">
+        <h4>⬆ Requires (must run first)</h4>
+        <div id="detail-prereqs"></div>
+      </div>
+
+      <div class="detail-section" id="detail-dependents-section">
+        <h4>⬇ Enables (can run after)</h4>
+        <div id="detail-dependents"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  let cy = null;
+  let allNodes = [];
+  let allEdges = [];
+  let activeToolkits = { gs: true, gh: true };
+  let depsOnly = false;
+  let currentLayoutName = 'concentric';
+  let selectedNodeId = null;
+
+  // ─── Fetch data and Boot ─────────────────────────────────────────────────
+  async function boot() {
+    try {
+      const res = await fetch('dep_graph.json');
+      const data = await res.json();
+      allNodes = data.nodes || [];
+      allEdges = data.edges || [];
+
+      // Update counters
+      const gsCount = allNodes.filter(n => n.prefix === 'GOOGLESUPER').length;
+      const ghCount = allNodes.filter(n => n.prefix === 'GITHUB').length;
+
+      document.getElementById('gs-count').textContent = gsCount;
+      document.getElementById('gh-count').textContent = ghCount;
+      document.getElementById('stat-total-nodes').textContent = allNodes.length;
+      document.getElementById('stat-total-edges').textContent = allEdges.length;
+      document.getElementById('stat-gs').textContent = gsCount;
+      document.getElementById('stat-gh').textContent = ghCount;
+
+      updateChips();
+      initCytoscape();
+      renderNodeList();
+
+      document.getElementById('loading').classList.add('hidden');
+    } catch (err) {
+      console.error("Boot error:", err);
+      document.getElementById('loading').innerHTML = `
+        <div style="color:var(--accent-red);text-align:center;padding:20px;">
+          <h3>Failed to Load Graph Data</h3>
+          <p style="margin-top:10px;font-size:14px;color:var(--text-secondary)">Run build_graph.py to generate dep_graph.json first</p>
+        </div>
+      `;
+    }
+  }
+
+  // ─── Initialize Cytoscape ───────────────────────────────────────────────
+  function initCytoscape() {
+    const elements = getElements();
+
+    cy = cytoscape({
+      container: document.getElementById('cy'),
+      elements: elements,
+      style: [
+        {
+          selector: 'node',
+          style: {
+            'width': 'mapData(degree, 0, 100, 24, 70)',
+            'height': 'mapData(degree, 0, 100, 24, 70)',
+            'background-color': 'data(color)',
+            'label': 'data(label)',
+            'color': '#f3f4f6',
+            'font-family': 'JetBrains Mono',
+            'font-size': '10px',
+            'text-valign': 'bottom',
+            'text-margin-y': '6px',
+            'border-width': '2px',
+            'border-color': 'data(borderColor)',
+            'border-opacity': 0.8,
+            'background-opacity': 0.85,
+            'transition-property': 'background-color, line-color, target-arrow-color, width, height',
+            'transition-duration': '0.2s'
+          }
+        },
+        {
+          selector: 'edge',
+          style: {
+            'width': 'mapData(weight, 1, 3, 1, 3)',
+            'line-color': 'rgba(255, 255, 255, 0.1)',
+            'target-arrow-color': 'rgba(255, 255, 255, 0.1)',
+            'target-arrow-shape': 'triangle',
+            'curve-style': 'bezier',
+            'arrow-scale': 1,
+            'opacity': 0.3
+          }
+        },
+        {
+          selector: 'node:selected',
+          style: {
+            'border-color': '#10b981',
+            'border-width': '4px',
+            'background-opacity': 1,
+          }
+        },
+        {
+          selector: '.highlighted',
+          style: {
+            'background-color': '#10b981',
+            'line-color': '#10b981',
+            'target-arrow-color': '#10b981',
+            'opacity': 1,
+            'z-index': 999
+          }
+        },
+        {
+          selector: '.dimmed',
+          style: {
+            'opacity': 0.05,
+            'background-opacity': 0.1
+          }
+        }
+      ],
+      layout: getLayoutConfig(currentLayoutName)
+    });
+
+    cy.on('tap', 'node', function(evt) {
+      const node = evt.target;
+      selectNode(node.id());
+    });
+
+    cy.on('tap', function(evt) {
+      if (evt.target === cy) {
+        clearSelection();
+      }
+    });
+  }
+
+  // ─── Filter & Map Data ──────────────────────────────────────────────────
+  function getElements() {
+    const nodes = [];
+    const edges = [];
+    const nodeSet = new Set();
+
+    // Check which edges are active
+    const activeEdges = allEdges.filter(e => {
+      const fromNode = allNodes.find(n => n.id === e.from);
+      const toNode = allNodes.find(n => n.id === e.to);
+      if (!fromNode || !toNode) return false;
+
+      const fromTk = fromNode.prefix === 'GOOGLESUPER' ? 'gs' : 'gh';
+      const toTk = toNode.prefix === 'GOOGLESUPER' ? 'gs' : 'gh';
+
+      return activeToolkits[fromTk] && activeToolkits[toTk];
+    });
+
+    if (depsOnly) {
+      activeEdges.forEach(e => {
+        nodeSet.add(e.from);
+        nodeSet.add(e.to);
+      });
+    } else {
+      allNodes.forEach(n => {
+        const tk = n.prefix === 'GOOGLESUPER' ? 'gs' : 'gh';
+        if (activeToolkits[tk]) {
+          nodeSet.add(n.id);
+        }
+      });
+    }
+
+    // Add nodes
+    allNodes.forEach(n => {
+      if (!nodeSet.has(n.id)) return;
+
+      const isGs = n.prefix === 'GOOGLESUPER';
+      const color = isGs ? 'rgba(59, 130, 246, 0.4)' : 'rgba(139, 92, 246, 0.4)';
+      const borderColor = isGs ? '#3b82f6' : '#8b5cf6';
+      const deg = (n.inDegree || 0) + (n.outDegree || 0);
+
+      nodes.push({
+        data: {
+          id: n.id,
+          label: n.id.replace('GOOGLESUPER_', '').replace('GITHUB_', ''),
+          color: color,
+          borderColor: borderColor,
+          degree: deg,
+          prefix: n.prefix
+        }
+      });
+    });
+
+    // Add edges
+    activeEdges.forEach((e, idx) => {
+      if (!nodeSet.has(e.from) || !nodeSet.has(e.to)) return;
+      edges.push({
+        data: {
+          id: `edge-${idx}`,
+          source: e.from,
+          target: e.to,
+          weight: e.confidence === 'high' ? 3 : e.confidence === 'medium' ? 2 : 1
+        }
+      });
+    });
+
+    return [...nodes, ...edges];
+  }
+
+  // ─── Layout Configurations ──────────────────────────────────────────────
+  function getLayoutConfig(name) {
+    if (name === 'concentric') {
+      return {
+        name: 'concentric',
+        concentric: function(node) { return node.data('degree'); },
+        levelWidth: function(nodes) { return 10; },
+        padding: 50,
+        animate: true,
+        animationDuration: 500
+      };
+    } else if (name === 'breadthfirst') {
+      return {
+        name: 'breadthfirst',
+        directed: true,
+        padding: 50,
+        animate: true,
+        animationDuration: 500
+      };
+    } else {
+      return {
+        name: 'grid',
+        padding: 50,
+        animate: true,
+        animationDuration: 500
+      };
+    }
+  }
+
+  function changeLayout(name) {
+    currentLayoutName = name;
+    document.querySelectorAll('#toolbar .btn').forEach(btn => btn.classList.remove('active'));
+    document.getElementById(`btn-${name}`).classList.add('active');
+
+    const layout = cy.layout(getLayoutConfig(name));
+    layout.run();
+  }
+
+  // ─── Selection Logic ────────────────────────────────────────────────────
+  function selectNode(nodeId) {
+    selectedNodeId = nodeId;
+    
+    // UI selections
+    document.querySelectorAll('.node-item').forEach(item => {
+      item.classList.toggle('selected', item.dataset.id === nodeId);
+    });
+
+    // Cytoscape highlight
+    cy.elements().removeClass('highlighted dimmed');
+    const node = cy.getElementById(nodeId);
+    
+    const connectedEdges = node.connectedEdges();
+    const connectedNodes = connectedEdges.connectedNodes();
+
+    cy.elements().addClass('dimmed');
+    node.removeClass('dimmed').addClass('highlighted');
+    connectedEdges.removeClass('dimmed').addClass('highlighted');
+    connectedNodes.removeClass('dimmed').addClass('highlighted');
+
+    // Zoom/pan to node
+    cy.animate({
+      center: { eles: node },
+      zoom: Math.max(cy.zoom(), 0.85),
+      duration: 300
+    });
+
+    showDetails(nodeId);
+  }
+
+  function clearSelection() {
+    selectedNodeId = null;
+    cy.elements().removeClass('highlighted dimmed');
+    document.querySelectorAll('.node-item').forEach(item => item.classList.remove('selected'));
+    document.getElementById('detail-panel').classList.add('hidden');
+  }
+
+  // ─── Details Panel ─────────────────────────────────────────────────────
+  function showDetails(nodeId) {
+    const node = allNodes.find(n => n.id === nodeId);
+    if (!node) return;
+
+    const panel = document.getElementById('detail-panel');
+    panel.classList.remove('hidden');
+
+    const nameEl = document.getElementById('detail-name');
+    nameEl.textContent = node.id;
+    nameEl.className = node.prefix === 'GOOGLESUPER' ? 'gs' : 'gh';
+
+    document.getElementById('detail-display').textContent = node.displayName;
+    document.getElementById('detail-desc').textContent = node.description || 'No description provided';
+
+    // Prereqs
+    const prereqs = allEdges.filter(e => e.to === nodeId);
+    const prereqEl = document.getElementById('detail-prereqs');
+    prereqEl.innerHTML = '';
+    document.getElementById('detail-prereqs-section').style.display = prereqs.length ? 'block' : 'none';
+
+    prereqs.forEach(e => {
+      const isGs = e.from.startsWith('GOOGLESUPER');
+      const card = document.createElement('div');
+      card.className = 'dep-card';
+      card.innerHTML = `
+        <div class="dep-card-name ${isGs ? 'gs' : 'gh'}">${e.from}</div>
+        <div class="dep-card-param">provides <code>${e.param}</code></div>
+        <div class="dep-card-reason">${e.reason}</div>
+        <span class="confidence-badge conf-${e.confidence}">${e.confidence}</span>
+      `;
+      card.onclick = () => selectNode(e.from);
+      prereqEl.appendChild(card);
+    });
+
+    // Dependents
+    const dependents = allEdges.filter(e => e.from === nodeId);
+    const dependentEl = document.getElementById('detail-dependents');
+    dependentEl.innerHTML = '';
+    document.getElementById('detail-dependents-section').style.display = dependents.length ? 'block' : 'none';
+
+    dependents.forEach(e => {
+      const isGs = e.to.startsWith('GOOGLESUPER');
+      const card = document.createElement('div');
+      card.className = 'dep-card';
+      card.innerHTML = `
+        <div class="dep-card-name ${isGs ? 'gs' : 'gh'}">${e.to}</div>
+        <div class="dep-card-param">needs <code>${e.param}</code></div>
+        <div class="dep-card-reason">${e.reason}</div>
+        <span class="confidence-badge conf-${e.confidence}">${e.confidence}</span>
+      `;
+      card.onclick = () => selectNode(e.to);
+      dependentEl.appendChild(card);
+    });
+  }
+
+  function closeDetails() {
+    clearSelection();
+  }
+
+  // ─── Filter & Search Handlers ──────────────────────────────────────────
+  function toggleToolkit(tk) {
+    activeToolkits[tk] = !activeToolkits[tk];
+    updateChips();
+    refreshGraph();
+  }
+
+  function toggleDepsOnly() {
+    depsOnly = !depsOnly;
+    document.getElementById('btn-deps-only').classList.toggle('active', depsOnly);
+    refreshGraph();
+  }
+
+  function updateChips() {
+    const gs = document.getElementById('chip-gs');
+    gs.className = `chip chip-gs ${activeToolkits.gs ? 'active' : 'inactive'}`;
+
+    const gh = document.getElementById('chip-gh');
+    gh.className = `chip chip-gh ${activeToolkits.gh ? 'active' : 'inactive'}`;
+  }
+
+  function refreshGraph() {
+    if (!cy) return;
+    cy.json({ elements: getElements() });
+    const layout = cy.layout(getLayoutConfig(currentLayoutName));
+    layout.run();
+    renderNodeList();
+  }
+
+  // Search input handler
+  document.getElementById('search-input').addEventListener('input', function(e) {
+    const q = e.target.value.toLowerCase().trim();
+    if (!q) {
+      cy.elements().removeClass('dimmed highlighted');
+      renderNodeList();
+      return;
+    }
+
+    const matchedNodes = cy.nodes().filter(node => {
+      const id = node.id().toLowerCase();
+      const nData = allNodes.find(n => n.id === node.id());
+      const desc = nData ? (nData.description || '').toLowerCase() : '';
+      return id.includes(q) || desc.includes(q);
+    });
+
+    cy.elements().addClass('dimmed');
+    matchedNodes.removeClass('dimmed').addClass('highlighted');
+    renderNodeList(q);
+  });
+
+  // ─── Node List Sidebar Rendering ─────────────────────────────────────────
+  function renderNodeList(filterQuery = '') {
+    const list = document.getElementById('node-list');
+    list.innerHTML = '';
+
+    const nodesToShow = allNodes.filter(n => {
+      const tk = n.prefix === 'GOOGLESUPER' ? 'gs' : 'gh';
+      if (!activeToolkits[tk]) return false;
+
+      if (filterQuery) {
+        return n.id.toLowerCase().includes(filterQuery) || (n.description || '').toLowerCase().includes(filterQuery);
+      }
+
+      if (depsOnly) {
+        return (n.inDegree + n.outDegree) > 0;
+      }
+
+      return true;
+    });
+
+    // Sort by degree
+    nodesToShow.sort((a, b) => (b.inDegree + b.outDegree) - (a.inDegree + a.outDegree));
+
+    nodesToShow.slice(0, 150).forEach(n => {
+      const tk = n.prefix === 'GOOGLESUPER' ? 'gs' : 'gh';
+      const item = document.createElement('div');
+      item.className = `node-item ${selectedNodeId === n.id ? 'selected ' + tk : ''}`;
+      item.dataset.id = n.id;
+      item.innerHTML = `
+        <div class="node-item-name ${tk}">${n.id}</div>
+        <div class="node-item-desc">${n.description || ''}</div>
+      `;
+      item.onclick = () => selectNode(n.id);
+      list.appendChild(item);
+    });
+  }
+
+  // ─── Canvas Helper Controls ─────────────────────────────────────────────
+  function cyZoomIn() { cy.zoom(cy.zoom() * 1.25); }
+  function cyZoomOut() { cy.zoom(cy.zoom() * 0.8); }
+  function cyFit() { cy.fit(); }
+
+  window.addEventListener('load', boot);
+</script>
+
+</body>
+</html>
